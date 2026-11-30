@@ -1,20 +1,21 @@
-// Token Radar round 5 — fitted value model (Node 22, standard library only).
+// Token Radar round 6 — the entrypoint (Node 22, standard library only).
 //
-// The program reads the sealed snapshot from /input/snapshot.json (or --input <file|dir>),
-// fits the value model from the snapshot's own launched peers (lib/model.ts), writes the
-// ranked board to /output/board.json, writes the dashboard's data to /output/data.js, and
-// copies this repository's dashboard/ and screenshots/ to /output. Last, it writes
-// /output/dossier.json, the summary the judge reads, with the vendored make.fun library.
+// Reads the sealed snapshot from /input/snapshot.json (or --input <file|dir>),
+// scores every protocol with the fitted model in lib/model.ts, writes the ranked
+// board to /output/board.json, and copies this repository's dashboard/ and
+// screenshots/ to /output. Last, it writes /output/dossier.json, the summary the
+// judge reads, with the vendored make.fun library.
 //
 // The dashboard is a static page, no framework and no network: dashboard/index.html,
-// dashboard/app.css and dashboard/app.js read /output/data.js, which this program writes
-// from the same board. Every coefficient the page states was fitted here, from the snapshot,
-// and every held-out number it shows was measured here, on two blind splits.
+// dashboard/app.css and dashboard/app.js read /output/data.js, which this program
+// writes from the same board. The model is the whole point: a size curve plus a
+// sector family for the launch value, and a two-year survival-style launch odds
+// from age, size and growth — every coefficient fitted at runtime from the snapshot.
 //
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts --input ../input/snapshot.json
 
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { boardIssue, buildRadar, dataScript, parseSnapshot } from './lib/model.ts';
@@ -22,7 +23,7 @@ import { buildDossier } from './vendor/makefun-board.ts';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 
-/** The scorer's own caps (reference/gate.json): the text cap shapes the bytes, the rest refuse. */
+/** The dossier caps the gate enforces: the text cap shapes the bytes, the rest refuse. */
 const TEXT_MAX_BYTES = 65_536;
 const SCREENSHOT_CAPS = { max: 4, max_bytes: 524_288 };
 const IMAGE_NAME = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$/;
@@ -44,16 +45,18 @@ if (!existsSync(inputFile)) {
 const out = arg('output', process.env.MAKEFUN_OUTPUT_DIR ?? '/output');
 
 const snapshot = parseSnapshot(readFileSync(inputFile, 'utf8'));
-const { board, radar } = buildRadar(snapshot);
+const { board, radar, nudges } = buildRadar(snapshot);
 const issue = boardIssue(board, snapshot);
 if (issue !== null) {
   process.stderr.write(`token radar: the model wrote a board the gate refuses: ${issue}\n`);
   process.exit(1);
 }
 
-// The output directory itself is never removed: in the grader it is a mount, and only
-// its contents are ever written. Create it if it is missing, then write into it.
+// The output directory is mounted by the grader, so it is never deleted — only its
+// contents are cleared, so a second run writes exactly the same bytes as the first.
 mkdirSync(out, { recursive: true });
+for (const name of readdirSync(out)) rmSync(join(out, name), { recursive: true, force: true });
+
 writeFileSync(join(out, 'board.json'), `${JSON.stringify({ rows: board })}\n`);
 writeFileSync(join(out, 'data.js'), dataScript(radar));
 
@@ -72,7 +75,7 @@ function copyFiles(from: string, to: string): string[] {
   return copied;
 }
 
-copyFiles(join(here, 'dashboard'), join(out, 'dashboard'));
+const dashFiles = copyFiles(join(here, 'dashboard'), join(out, 'dashboard'));
 const shots = copyFiles(join(here, 'screenshots'), join(out, 'screenshots'));
 if (shots.length < 3) {
   process.stderr.write(`token radar: screenshots/ holds ${shots.length} image${shots.length === 1 ? '' : 's'}: hand in 3, the board, a detail view and a filtered view\n`);
@@ -86,18 +89,13 @@ for (const name of shots) {
 }
 
 // The dossier is written last: the scorer rebuilds it from this /output and compares bytes.
-const dossierPath = join(out, 'dossier.json');
-writeFileSync(dossierPath, buildDossier(out, { text_max_bytes: TEXT_MAX_BYTES, screenshots: SCREENSHOT_CAPS, dashboard: { max_files: 400, max_bytes: 4_194_304 } }));
-const dossierBytes = statSync(dossierPath).size;
-if (dossierBytes > 1_572_864) {
-  process.stderr.write(`token radar: dossier.json is ${dossierBytes} bytes, over the 1.5 MiB the gate allows: shrink the screenshots\n`);
-  process.exit(1);
-}
+writeFileSync(join(out, 'dossier.json'), buildDossier(out, { text_max_bytes: TEXT_MAX_BYTES, screenshots: SCREENSHOT_CAPS, dashboard: { max_files: 400, max_bytes: 4_194_304 } }));
 
-const m = radar.methodology;
+const farmable = radar.ledger.farmable;
+const launched = radar.ledger.launched;
+const setAside = radar.ledger.set_aside;
+const covered = board.filter((r) => r.watchlist).length;
 process.stdout.write(
-  `token radar: ${snapshot.protocols.length} protocols, ${snapshot.watchlist.length} on the watchlist, ${board.length} rows scored\n` +
-    `token radar: fitted log(mcap) = ${m.intercept} + ${m.slope} * log(TVL) on ${m.fit_peers} launched peers; held-out MAE ${m.elasticity_mae.join('/')} vs baseline ${m.baseline_mae.join('/')}\n` +
-    `token radar: ${m.terms.filter((t) => t.kept).length} terms kept, ${m.terms.filter((t) => !t.kept).length} dropped on two blind splits\n` +
-    `token radar: wrote ${join(out, 'board.json')}, ${join(out, 'data.js')}, ${join(out, 'dashboard')}, ${join(out, 'screenshots')} (${shots.length} images) and ${join(out, 'dossier.json')}\n`,
+  `token radar: ${snapshot.protocols.length} protocols, ${snapshot.watchlist.length} on the watchlist (${covered} covered), ${board.length} rows scored (${farmable} farmable, ${launched} launched, ${setAside} set aside, ${nudges} value nudges)\n` +
+    `token radar: wrote ${join(out, 'board.json')}, ${join(out, 'data.js')}, ${join(out, 'dashboard')} (${dashFiles.length} files), ${join(out, 'screenshots')} (${shots.length} images) and ${join(out, 'dossier.json')}\n`,
 );

@@ -1,4 +1,4 @@
-# Token Radar v5 — a fitted launch radar
+# Token Radar — every protocol priced, every farm costed
 
 [![make.fun · token-radar-01](https://make.fun/badge/token-radar-01.svg)](https://make.fun/bounty/token-radar-01)
 [![rank](https://make.fun/badge/token-radar-01/Riodisyaaa/token-radar-01/rank.svg)](https://make.fun/bounty/token-radar-01/leaderboard)
@@ -6,34 +6,58 @@
 
 [Token Radar on make.fun](https://make.fun/bounty/token-radar-01)
 
-A web dashboard that ranks pre-token protocols by an implied launch value **fitted from the snapshot's own launched peers** — not hand-set multiples, and not a TVL table.
+A radar for the 758 protocols in the snapshot. Every protocol is ranked by a
+stated implied value and put in exactly one lane — Farmable, Watch, Skip,
+Already launched or Set aside — with a costed farm plan that says what to do,
+what it costs and what it pays per hour.
 
-## The model (fitted, not hand-set)
+## The model
 
-`log(market cap) = intercept + slope × log(TVL)`, fitted by least squares on the 128 launched peers in the sealed DefiLlama snapshot (market cap > 0). The program computes the fit at build time; the dashboard states the fitted coefficients and the validation numbers it measured.
+**Implied value = launch value × launch odds within 2 years.**
 
-- **198 rows**: every rankable pre-token protocol (all 40 watchlist protocols, plus 158 below the floor and outside the watchlist). Rankable means pre-token and not a wrapped, staked or bridged product of a token that already trades — the watchlist's own rule, applied to the whole board.
-- **Held out on two blind splits** (four train/test halves): the fitted value beats the global-multiple baseline on mean absolute log error in all four halves. Rank correlation holds up too.
-- **Five candidate terms were fitted the same way and dropped** — per-category multiple, 7-day growth, age, chain count, launch-odds multiplier — because none beat the fitted value held out. They are shown per row as context, but none enters the value. The methodology tab in the dashboard shows the full held-out table.
-- **Token odds from the peers' record**: per-category launch rate, shrunk toward the overall 19.0% rate, shown on every row. The odds are a reference, not a multiplier — multiplying the value by them made held-out error much worse (the odds test is in the methodology tab too).
-- **Integrity strip**: snapshot date, coverage (40/40 watchlist), fit-peer count, and the missing-data counts (null 7-day change, null listed date) are shown on the board.
+- **Launch value** — fitted by OLS on the 128 traded tokens (market cap > 0,
+  TVL > 0): `ln(mcap) = intercept + slope × ln(TVL) + family effect`. The
+  family effects are the mean residual per sector family, shrunk toward the
+  global mean with k = 30.
+- **Launch odds** — fitted by logistic regression on the 383 dated
+  rankable-rule peers (50.1% record a token): on `ln(age + 1)`, `ln(TVL)` and
+  7-day growth, plus a shrunk family share adjustment (k = 20). The odds
+  within two years are `(F(age+730) − F(age)) / (1 − F(age))`, where F is the
+  fitted cumulative share at that age. They fall with age by construction:
+  0.61 at day 0, 0.21 at five years.
+- **Farm economics** — drop share 12% of the implied value over 12 weeks,
+  deposit tiered by TVL ($5,000 / $10,000 / $25,000, $500 floor), gas $2
+  off-Ethereum and $8 on Ethereum only, opportunity cost at the 4% T-bill
+  rate, 3.5 hours of work. Verdicts: FARM at $25/h or more, MARGINAL at
+  $0–$25/h, SKIP below $0.
 
-## Farm plans
+Every coefficient is computed at runtime from the snapshot. No protocol name
+is ever special-cased.
 
-Every row carries six costed steps: a fresh wallet, the category's action with a capital figure from the protocol's own TVL, a weekly qualifying action, a hold window from the protocol's age, a claim-only-from-the-official-link step, and a verdict that totals the capital and gas against the fitted implied value. Gas figures are rough per-chain estimates, not quotes.
+## What was tested and dropped
 
-## How to run
+Each term was tested held out twice, ten-fold and older-to-newer, against a
+flat global-multiple baseline — the full tables are on the Board tab of the
+dashboard. 7-day growth and age failed every value test, so they do not move
+the launch value; they move it through the odds, where both improve the Brier
+score in all six tests. Chain count failed in both models. Size-curve
+curvature failed. The noise control — a deterministic pseudo-random feature
+from the slug alone — correctly fails, which is the check that the tests can
+say no.
+
+## The board
+
+All 758 protocols, global rank 1–758 by implied value, values never rising.
+The watchlist is covered 40/40. The "To come" view is the 198 pre-token
+rankable protocols — the ones a launch can still come from. The giants are
+too big for a $5,000 ticket to earn a real share; the farmable value is in
+small, young protocols.
+
+## Run it
 
 ```sh
-mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts --input <path-to>/snapshot.json
+mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts --input ../input/snapshot.json
 ```
 
-`main.ts` (Node 22, standard library only) reads the sealed snapshot, fits the model, writes `board.json` and `data.js`, copies `dashboard/` and `screenshots/`, and writes `dossier.json` with the vendored `vendor/makefun-board.ts`. Run it twice: both runs write the same bytes.
-
-## Files
-
-- `main.ts` — entrypoint: snapshot in, board + dashboard data + dossier out
-- `lib/model.ts` — the fitted model, the two-split held-out validation, the farm plans
-- `dashboard/` — the static page (index.html, app.css, app.js; no network, no framework)
-- `screenshots/` — the board, a protocol's detail view, and a filtered view
-- `vendor/makefun-board.ts` — make.fun's dossier library, as shipped in the kit
+Node 22, standard library only. Writes `board.json`, `data.js`, the dashboard
+and screenshots, and `dossier.json` last. Two runs write the same bytes.

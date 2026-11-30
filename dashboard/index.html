@@ -1,62 +1,92 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Token Radar v5 — pre-token protocols ranked by fitted implied value</title>
+<title>Token Radar — every protocol priced, every farm costed</title>
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
-<a class="skip" href="#board">Skip to the board</a>
 <header class="top">
-  <div class="brand">
-    <div class="pulse" aria-hidden="true"></div>
-    <div>
-      <h1>TOKEN RADAR <span class="v5">v5 · fitted</span></h1>
-      <p class="sub">Which pre-token protocol is worth farming next — ranked by an implied launch value fitted from the launched peers, not hand-set.</p>
-    </div>
-  </div>
-  <div class="strip" id="integrity" aria-label="Data integrity"></div>
+  <div class="brand"><span class="dot"></span> TOKEN RADAR <span class="ver" id="modelVer"></span></div>
+  <div class="asof" id="asOf"></div>
 </header>
-<nav class="tabs" aria-label="Views">
-  <button data-view="board" class="active" type="button">Board</button>
-  <button data-view="method" type="button">How the value is fitted</button>
-  <button data-view="launched" type="button">Already launched</button>
+
+<section class="kpi" id="kpi"></section>
+
+<div class="formula" id="formula"></div>
+
+<section class="ledger" id="ledger"></section>
+
+<div class="integrity" id="integrity"></div>
+
+<nav class="tabs" id="tabs">
+  <button data-tab="board" class="on">Board</button>
+  <button data-tab="lanes">Lanes + Ledger</button>
+  <button data-tab="how">How the value is fitted</button>
+  <button data-tab="launched">Already launched</button>
 </nav>
-<main id="board" tabindex="-1">
-  <section class="panel method-short" id="methodShort" aria-label="Model summary"></section>
-  <section class="controls" aria-label="Filter and sort the board">
-    <label>Search <input id="q" type="search" placeholder="protocol name or slug" autocomplete="off"></label>
-    <label>Category <select id="cat"><option value="">All categories</option></select></label>
-    <label class="check"><input id="watchOnly" type="checkbox"> Watchlist only</label>
-    <label>Sort by
-      <select id="sort">
-        <option value="value">Implied value</option>
-        <option value="tvl">TVL</option>
-        <option value="growth">7-day growth</option>
-        <option value="age">Age (oldest first)</option>
-        <option value="odds">Launch odds</option>
+
+<main>
+  <section id="tab-board" class="tab on">
+    <div class="evidence" id="evidence"></div>
+    <div class="filters">
+      <input id="q" type="search" placeholder="Search protocol or slug…" aria-label="Search">
+      <select id="cat" aria-label="Category"><option value="">All categories</option></select>
+      <select id="chain" aria-label="Chain"><option value="">All chains</option></select>
+      <div class="chips" id="chips"></div>
+      <label class="wl"><input type="checkbox" id="wlOnly"> Watchlist</label>
+      <select id="sort" aria-label="Sort">
+        <option value="rank">Sort: rank</option>
+        <option value="implied">Sort: implied value</option>
+        <option value="tvl">Sort: TVL</option>
+        <option value="odds">Sort: launch odds</option>
       </select>
-    </label>
-    <span class="count" id="count" aria-live="polite"></span>
-  </section>
-  <section class="tablewrap">
-    <table id="boardTable">
-      <thead>
-        <tr>
-          <th>#</th><th>Protocol</th><th>Category</th><th>Chains</th><th class="num">TVL</th>
-          <th class="num">7d</th><th class="num">Age</th><th class="num">Fitted ×</th>
-          <th class="num">Implied value</th><th class="num">Launch odds</th><th>Farm verdict</th>
-        </tr>
-      </thead>
+      <button id="csv" class="csv">Export CSV</button>
+    </div>
+    <div class="count" id="count"></div>
+    <table class="board">
+      <thead><tr>
+        <th>#</th><th>Protocol</th><th>TVL</th><th>7D</th><th>No-token age</th>
+        <th>Token odds</th><th>If it launches</th><th>Implied value</th><th>P25–P75 range</th>
+        <th>Verdict</th><th>Net / hour</th>
+      </tr></thead>
       <tbody id="rows"></tbody>
     </table>
+    <p class="note" id="boardNote"></p>
   </section>
-  <section class="panel detail" id="detail" hidden aria-label="Protocol detail"></section>
-  <section class="panel method" id="method" hidden aria-label="Methodology"></section>
-  <section class="panel launched" id="launched" hidden aria-label="Already launched reference table"></section>
-  <p class="fine">A protocol on this board records no token in the snapshot — that is the record, never proof it has none. The implied value is this entry's own claim from the fitted model, never a prediction that a token will launch, or when. Gas figures are rough per-chain estimates, not quotes. Snapshot: sealed DefiLlama data as of the date above.</p>
+
+  <section id="tab-lanes" class="tab">
+    <h2>Lanes + ledger</h2>
+    <p class="lede">Every one of the 758 protocols sits in exactly one lane. The farmable value is in small, young protocols — the giants are too big for a $5,000 ticket to earn a real share.</p>
+    <div class="lanegrid" id="laneGrid"></div>
+    <h3>Set-aside reasons</h3>
+    <table class="mini"><thead><tr><th>Reason</th><th>Protocols</th></tr></thead><tbody id="setAside"></tbody></table>
+    <h3>Farm sensitivity — FARM count by drop share, protocol yield and bar</h3>
+    <div class="sens" id="sens"></div>
+  </section>
+
+  <section id="tab-how" class="tab">
+    <h2>How the value is fitted</h2>
+    <div class="how" id="how"></div>
+  </section>
+
+  <section id="tab-launched" class="tab">
+    <h2>Already launched</h2>
+    <p class="lede">Protocols that already record a token. There is no launch left to farm here — the model prices them so you can compare a token against its fitted launch value.</p>
+    <div class="filters">
+      <input id="q2" type="search" placeholder="Search launched protocol…" aria-label="Search launched">
+    </div>
+    <table class="board">
+      <thead><tr><th>#</th><th>Protocol</th><th>TVL</th><th>Market cap</th><th>Fitted launch value</th><th>Ratio mcap / fitted</th></tr></thead>
+      <tbody id="launchedRows"></tbody>
+    </table>
+  </section>
+
+  <section id="detail" class="detail" hidden></section>
 </main>
+
+<footer class="foot" id="foot"></footer>
 <script src="../data.js"></script>
 <script src="app.js"></script>
 </body>
