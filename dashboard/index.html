@@ -1,97 +1,63 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Token Radar — which pre-token protocol is worth farming next</title>
+<title>Token Radar v5 — pre-token protocols ranked by fitted implied value</title>
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
+<a class="skip" href="#board">Skip to the board</a>
 <header class="top">
   <div class="brand">
-    <div class="scope" aria-hidden="true"><span class="blip"></span></div>
+    <div class="pulse" aria-hidden="true"></div>
     <div>
-      <h1>TOKEN RADAR</h1>
-      <p class="tag">Every protocol that records no token yet, ranked by what its launch would be worth — and how to farm it.</p>
+      <h1>TOKEN RADAR <span class="v5">v5 · fitted</span></h1>
+      <p class="sub">Which pre-token protocol is worth farming next — ranked by an implied launch value fitted from the launched peers, not hand-set.</p>
     </div>
   </div>
-  <div class="meta">
-    <span>Snapshot <b id="asof">—</b></span>
-    <span><b id="nrows">—</b> ranked</span>
-    <span><b id="nwatch">—</b> watchlist</span>
-  </div>
+  <div class="strip" id="integrity" aria-label="Data integrity"></div>
 </header>
-
-<section class="stats" id="stats"></section>
-
-<section class="controls">
-  <label>Search <input id="q" type="search" placeholder="protocol name or slug…" autocomplete="off"></label>
-  <label>Category
-    <select id="cat"><option value="">All categories</option></select>
-  </label>
-  <label>Sort by
-    <select id="sort">
-      <option value="value">Implied value ↓</option>
-      <option value="tvl">TVL ↓</option>
-      <option value="growth">7-day growth ↓</option>
-      <option value="age">Months listed ↓</option>
-      <option value="name">Name A–Z</option>
-    </select>
-  </label>
-  <label class="check"><input id="watchonly" type="checkbox"> Watchlist only</label>
-  <label class="check"><input id="pretoken" type="checkbox"> Pre-token only (hides launched)</label>
-  <span class="count" id="count"></span>
-</section>
-
-<main>
-  <section class="boardwrap">
-    <table id="board">
-      <thead><tr>
-        <th data-k="rank">#</th><th data-k="name">Protocol</th><th data-k="category">Category</th>
-        <th data-k="chains">Chains</th><th data-k="tvl" class="num">TVL</th>
-        <th data-k="growth" class="num">7d</th><th data-k="age" class="num">Listed</th>
-        <th data-k="value" class="num">Implied value</th>
-      </tr></thead>
+<nav class="tabs" aria-label="Views">
+  <button data-view="board" class="active" type="button">Board</button>
+  <button data-view="method" type="button">How the value is fitted</button>
+  <button data-view="launched" type="button">Already launched</button>
+</nav>
+<main id="board" tabindex="-1">
+  <section class="panel method-short" id="methodShort" aria-label="Model summary"></section>
+  <section class="controls" aria-label="Filter and sort the board">
+    <label>Search <input id="q" type="search" placeholder="protocol name or slug" autocomplete="off"></label>
+    <label>Category <select id="cat"><option value="">All categories</option></select></label>
+    <label class="check"><input id="watchOnly" type="checkbox"> Watchlist only</label>
+    <label>Sort by
+      <select id="sort">
+        <option value="value">Implied value</option>
+        <option value="tvl">TVL</option>
+        <option value="growth">7-day growth</option>
+        <option value="age">Age (oldest first)</option>
+        <option value="odds">Launch odds</option>
+      </select>
+    </label>
+    <span class="count" id="count" aria-live="polite"></span>
+  </section>
+  <section class="tablewrap">
+    <table id="boardTable">
+      <thead>
+        <tr>
+          <th>#</th><th>Protocol</th><th>Category</th><th>Chains</th><th class="num">TVL</th>
+          <th class="num">7d</th><th class="num">Age</th><th class="num">Fitted ×</th>
+          <th class="num">Implied value</th><th class="num">Launch odds</th><th>Farm verdict</th>
+        </tr>
+      </thead>
       <tbody id="rows"></tbody>
     </table>
-    <p class="hint">Click any row for its detail view and farm plan. Implied value is this radar's own claim, never a prediction of whether or when a token launches.</p>
   </section>
-
-  <section class="detail" id="detail" hidden>
-    <div class="dhead">
-      <div>
-        <h2 id="dname">—</h2>
-        <p id="dsub">—</p>
-      </div>
-      <span class="dbadge" id="dbadge"></span>
-    </div>
-    <div class="dgrid" id="dgrid"></div>
-    <h3>How the value is built</h3>
-    <p class="formula" id="dformula"></p>
-    <div class="breakdown" id="dbreak"></div>
-    <h3>Farm plan — what to do, what it costs, how long it takes</h3>
-    <ol class="steps" id="dsteps"></ol>
-  </section>
-
-  <section class="launched">
-    <h2>Already launched — for reference, not ranked</h2>
-    <p>These protocols already record a token that trades, so they are not launch candidates. They are shown because the category multiples above are priced off them: each category's multiple is the median market-cap-to-TVL of its traded tokens.</p>
-    <table>
-      <thead><tr><th>Protocol</th><th>Category</th><th class="num">TVL</th><th class="num">Market cap</th><th class="num">MCap / TVL</th></tr></thead>
-      <tbody id="launched"></tbody>
-    </table>
-  </section>
-
-  <section class="method">
-    <h2>How this radar works</h2>
-    <p><b>The model.</b> <span id="mformula"></span> The category multiple is the median market-cap-to-TVL of the protocols in the same category whose token already trades, shrunk toward the global median so a thin category cannot dominate, and clamped to 0.05–2.00. Growth rewards TVL that is rising and penalises TVL that is falling. Age rewards a protocol that has run a long time with no token recorded. Chains reward reach. No protocol name is consulted anywhere: the same code ranks any snapshot, including protocols that do not exist yet.</p>
-    <p><b>The board.</b> All 40 protocols on the snapshot's watchlist (TVL ≥ $50M, no token recorded, not a wrapped, staked or bridged product of a token that trades), plus the 160 highest-TVL launch candidates below the floor — 200 rows in all. A protocol below the floor, or one the watchlist leaves out, is no worse a subject: the floor is never the whole board.</p>
-    <p><b>The words.</b> "Records no token" is DefiLlama's record, not proof: a protocol on this board may still have a token its record does not carry. Implied value is this entry's own claim about what a token would be worth if the protocol's record stayed as it is. It is not a prediction of whether or when a token is issued, and it is never one make.fun makes.</p>
-    <p><b>Source.</b> Snapshot fetched from DefiLlama's public protocol list, 14 Nov 2026. Built by a program that reads that snapshot and nothing else — no network, no hand-kept list of names.</p>
-  </section>
+  <section class="panel detail" id="detail" hidden aria-label="Protocol detail"></section>
+  <section class="panel method" id="method" hidden aria-label="Methodology"></section>
+  <section class="panel launched" id="launched" hidden aria-label="Already launched reference table"></section>
+  <p class="fine">A protocol on this board records no token in the snapshot — that is the record, never proof it has none. The implied value is this entry's own claim from the fitted model, never a prediction that a token will launch, or when. Gas figures are rough per-chain estimates, not quotes. Snapshot: sealed DefiLlama data as of the date above.</p>
 </main>
-<footer>TOKEN RADAR · token-radar-01 · data: DefiLlama snapshot 2026-11-14 · implied values are the entry's own claims</footer>
-<script src="data.js"></script>
-<script type="module" src="app.js"></script>
+<script src="../data.js"></script>
+<script src="app.js"></script>
 </body>
 </html>
